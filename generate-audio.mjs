@@ -29,53 +29,101 @@ if (!API_KEY || API_KEY === 'your_api_key_here') {
     process.exit(1);
 }
 
-// Voice IDs van ElevenLabs (publieke library voices).
-// Wil je een andere stem? Open https://elevenlabs.io/app/voice-library
-// kies een stem, klik "Add to my voices" en kopieer het Voice ID.
+// Voice IDs van ElevenLabs — DEFAULT voices die elk gratis account heeft.
+// (Library voices vereisen een betaald plan om via de API te gebruiken.)
+// Andere defaults bekijken: https://elevenlabs.io/app/voice-lab
 const VOICES = {
-    gruff_male:    '2EiwWnXFnvU5JabPnv8n', // "Clyde" — war veteran, gruff/deep
-    calm_male:     'pNInz6obpgDQGBftFcfV', // "Adam" — deep, calm narrator
-    energetic_fem: 'XB0fDUnXU5powFXDhCwa', // "Charlotte" — warm, expressive
+    gruff_male:     'pqHfZKP75CvOlQylNhV4', // "Bill" — older, deep, gravelly
+    deep_narrator:  'nPczCjzI2devNBz1zQrb', // "Brian" — deep American narrator
+    energetic_male: 'TX3LPaxmHKxFdv7VOQHJ', // "Liam" — warm, energetic young male
+    cheerful_fem:   'FGY2WhTYpPnrIDTdsKH5', // "Laura" — bright, cheerful
+    soft_male:      'JBFqnCBsd6RMkjVDRZzb', // "George" — warm, soft-spoken British male
+    young_fem:      'XrExE9yKIg1WjnnlVkGX', // "Matilda" — young, upbeat female
+    young_male:     'bIHbv24MWmeRgasZH58o', // "Will" — conversational young male
 };
 
+// Een clip kan 1+ segmenten hebben. Bij meerdere segmenten worden de mp3-buffers
+// achter elkaar geplakt (werkt prima voor ElevenLabs mpeg-output).
 const CLIPS = [
     {
         file: 'manschot.mp3',
-        text: 'Vandaag niet, Manschot.',
-        voice: VOICES.gruff_male,
-        // Snauwende, lage beveiligerstem, rustig tempo
-        settings: { stability: 0.65, similarity_boost: 0.75, style: 0.35, use_speaker_boost: true },
+        segments: [{
+            text: 'Vandaag niet, Manschot.',
+            voice: VOICES.gruff_male,
+            // Zeurderig — lagere stability + meer style voor karakter, geen ellipses (soepel)
+            settings: { stability: 0.40, similarity_boost: 0.75, style: 0.55, use_speaker_boost: true },
+        }],
     },
     {
         file: 'ome-hugo.mp3',
-        text: 'Ome... Hugo.',
-        voice: VOICES.calm_male,
-        // Langzaam, verveeld — lagere stability geeft meer expressie
-        settings: { stability: 0.40, similarity_boost: 0.75, style: 0.25, use_speaker_boost: true },
+        segments: [{
+            text: 'Ome Hugo.',
+            voice: VOICES.deep_narrator,
+            // Forceer Nederlands met turbo_v2_5 — multilingual_v2 detecteert auto en
+            // geeft Engelse uitspraak van de "G". Turbo accepteert language_code.
+            model: 'eleven_turbo_v2_5',
+            languageCode: 'nl',
+            settings: { stability: 0.55, similarity_boost: 0.75, style: 0.20, use_speaker_boost: true },
+        }],
     },
     {
         file: 'dance-battle.mp3',
-        text: 'Tijd voor een dance battle!',
-        voice: VOICES.energetic_fem,
-        // Enthousiast — losse stability + hoge style
-        settings: { stability: 0.30, similarity_boost: 0.80, style: 0.70, use_speaker_boost: true },
+        segments: [{
+            text: 'Tijd voor een dance battle!',
+            voice: VOICES.energetic_male,
+            settings: { stability: 0.30, similarity_boost: 0.80, style: 0.70, use_speaker_boost: true },
+        }],
+    },
+    {
+        file: 'beste-wensen.mp3',
+        segments: [
+            {
+                // Stem 1 — vrolijk, blij (jonge man Liam)
+                text: 'De beste wensen!',
+                voice: VOICES.energetic_male,
+                settings: { stability: 0.35, similarity_boost: 0.75, style: 0.70, use_speaker_boost: true },
+            },
+            {
+                // Stem 2 — boos (oudere zware stem Bill, duidelijk contrast met stem 1)
+                text: 'Dat bepaal ik zelf wel!',
+                voice: VOICES.gruff_male,
+                settings: { stability: 0.25, similarity_boost: 0.75, style: 0.80, use_speaker_boost: true },
+            },
+        ],
+    },
+    {
+        file: 'you-like-digs.mp3',
+        segments: [{
+            text: 'You like digs?',
+            voice: VOICES.soft_male,
+            // Wat speels/zachte delivery — losse stability, beetje style
+            settings: { stability: 0.40, similarity_boost: 0.75, style: 0.50, use_speaker_boost: true },
+        }],
+    },
+    {
+        file: 'pussys.mp3',
+        segments: [{
+            text: "Pussy's!",
+            voice: VOICES.young_male,
+            // Zeurderig: lage stability + flink style voor klagerige expressie
+            settings: { stability: 0.30, similarity_boost: 0.75, style: 0.65, use_speaker_boost: true },
+        }],
     },
 ];
 
-const MODEL = 'eleven_multilingual_v2'; // Ondersteunt Nederlands
+const DEFAULT_MODEL = 'eleven_multilingual_v2'; // Auto-detect, ondersteunt Nederlands
 
 const audioDir = 'audio';
 if (!existsSync(audioDir)) mkdirSync(audioDir, { recursive: true });
 
-async function generate(clip) {
-    const url = `https://api.elevenlabs.io/v1/text-to-speech/${clip.voice}`;
+async function ttsSegment(segment) {
+    const url = `https://api.elevenlabs.io/v1/text-to-speech/${segment.voice}`;
     const body = {
-        text: clip.text,
-        model_id: MODEL,
-        voice_settings: clip.settings,
+        text: segment.text,
+        model_id: segment.model ?? DEFAULT_MODEL,
+        voice_settings: segment.settings,
     };
-
-    process.stdout.write(`→ ${clip.file} ("${clip.text}")... `);
+    if (segment.languageCode) body.language_code = segment.languageCode;
 
     const response = await fetch(url, {
         method: 'POST',
@@ -86,21 +134,40 @@ async function generate(clip) {
         },
         body: JSON.stringify(body),
     });
-
     if (!response.ok) {
-        const errText = await response.text();
-        console.log('❌');
-        throw new Error(`ElevenLabs API ${response.status}: ${errText}`);
+        throw new Error(`ElevenLabs API ${response.status}: ${await response.text()}`);
     }
-
-    const buffer = Buffer.from(await response.arrayBuffer());
-    writeFileSync(join(audioDir, clip.file), buffer);
-    console.log(`✓ (${(buffer.length / 1024).toFixed(1)} kB)`);
+    return Buffer.from(await response.arrayBuffer());
 }
 
-console.log(`Genereer ${CLIPS.length} audiobestanden via ElevenLabs (${MODEL})...\n`);
+async function generate(clip) {
+    const summary = clip.segments.map(s => `"${s.text}"`).join(' + ');
+    process.stdout.write(`→ ${clip.file} (${summary})... `);
 
-for (const clip of CLIPS) {
+    const buffers = [];
+    for (const segment of clip.segments) {
+        buffers.push(await ttsSegment(segment));
+    }
+    const combined = Buffer.concat(buffers);
+    writeFileSync(join(audioDir, clip.file), combined);
+    console.log(`✓ (${(combined.length / 1024).toFixed(1)} kB)`);
+}
+
+// Optionele CLI filter: `npm run generate -- pussys hugo` regenereert alleen
+// matchende clips (op basis van substring in de bestandsnaam).
+const filters = process.argv.slice(2).map(a => a.toLowerCase());
+const clipsToRun = filters.length
+    ? CLIPS.filter(c => filters.some(f => c.file.toLowerCase().includes(f)))
+    : CLIPS;
+
+if (filters.length && clipsToRun.length === 0) {
+    console.error(`Geen clips gevonden voor filter(s): ${filters.join(', ')}`);
+    process.exit(1);
+}
+
+console.log(`Genereer ${clipsToRun.length} audiobestand(en) via ElevenLabs...\n`);
+
+for (const clip of clipsToRun) {
     try {
         await generate(clip);
     } catch (err) {

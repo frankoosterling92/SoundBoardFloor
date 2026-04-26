@@ -4,14 +4,25 @@
     padding: 0;
 }
 
+html, body {
+    /* dvh = dynamic viewport height — voorkomt jumps op iOS Safari als de URL-balk
+       in/uitgaat. Fallback naar vh voor oudere browsers. */
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    min-height: 100vh;
     background: linear-gradient(135deg, #f5e6d3 0%, #e8c5a0 50%, #d4a574 100%);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 1.5rem;
+    /* safe-area-inset zorgt dat de inhoud niet onder de notch / home indicator valt */
+    padding:
+        max(1rem, env(safe-area-inset-top))
+        max(1rem, env(safe-area-inset-right))
+        max(1rem, env(safe-area-inset-bottom))
+        max(1rem, env(safe-area-inset-left));
 }
 
 .board {
@@ -21,18 +32,18 @@ body {
 
 header {
     text-align: center;
-    margin-bottom: 2.5rem;
+    margin-bottom: clamp(1rem, 4vw, 2.5rem);
 }
 
 h1 {
-    font-size: clamp(2rem, 6vw, 3.5rem);
+    font-size: clamp(1.75rem, 6vw, 3.5rem);
     color: #4a2c1a;
     letter-spacing: 0.05em;
     font-weight: 700;
 }
 
 .subtitle {
-    font-size: clamp(1rem, 3vw, 1.4rem);
+    font-size: clamp(0.95rem, 3vw, 1.4rem);
     color: #7a4a2c;
     font-style: italic;
     margin-top: 0.4rem;
@@ -40,14 +51,16 @@ h1 {
 
 .buttons {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 1.5rem;
+    /* Op grote schermen 3+ kolommen, op kleine schermen 2 kolommen.
+       minmax(140px, 1fr) past 2 kolommen zelfs op een 360px iPhone SE. */
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: clamp(0.75rem, 2.5vw, 1.5rem);
 }
 
 .sound-btn {
     aspect-ratio: 1;
     border: none;
-    border-radius: 1.5rem;
+    border-radius: clamp(1rem, 3vw, 1.5rem);
     background: linear-gradient(145deg, #ffffff, #f0e4d4);
     box-shadow:
         0 8px 20px rgba(74, 44, 26, 0.15),
@@ -57,18 +70,28 @@ h1 {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.75rem;
-    padding: 1.5rem;
-    transition: transform 0.1s ease, box-shadow 0.15s ease;
+    gap: clamp(0.4rem, 1.5vw, 0.75rem);
+    padding: clamp(0.75rem, 3vw, 1.5rem);
+    transition: transform 0.1s ease, box-shadow 0.15s ease, background 0.15s ease;
     font-family: inherit;
     color: #4a2c1a;
+    /* Touch UX: geen blauwe tap-highlight, geen text selectie bij long-press,
+       geen 300ms double-tap-zoom delay, native button tap-feedback uit. */
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
 }
 
-.sound-btn:hover {
-    transform: translateY(-3px);
-    box-shadow:
-        0 12px 24px rgba(74, 44, 26, 0.2),
-        inset 0 -4px 0 rgba(74, 44, 26, 0.1);
+/* Hover effecten alleen tonen op apparaten die echt kunnen hoveren (muis).
+   Op touch devices was :hover anders "stuck" na een tap. */
+@media (hover: hover) {
+    .sound-btn:hover {
+        transform: translateY(-3px);
+        box-shadow:
+            0 12px 24px rgba(74, 44, 26, 0.2),
+            inset 0 -4px 0 rgba(74, 44, 26, 0.1);
+    }
 }
 
 .sound-btn:active,
@@ -84,13 +107,24 @@ h1 {
 }
 
 .btn-emoji {
-    font-size: clamp(2.5rem, 8vw, 4rem);
+    font-size: clamp(2rem, 9vw, 4rem);
     line-height: 1;
 }
 
 .btn-text {
-    font-size: clamp(1rem, 2.5vw, 1.3rem);
+    font-size: clamp(0.85rem, 2.8vw, 1.3rem);
     font-weight: 600;
     text-align: center;
     line-height: 1.2;
+}
+
+/* Kleine telefoons in landscape (lage hoogte): minder verticale ruimte verspillen,
+   knoppen wat platter maken zodat alles in beeld past. */
+@media (max-height: 500px) and (orientation: landscape) {
+    header {
+        margin-bottom: 0.75rem;
+    }
+    .sound-btn {
+        aspect-ratio: 1.4;
+    }
 }
